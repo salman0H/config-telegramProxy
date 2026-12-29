@@ -24,6 +24,8 @@ ITEMS_PER_MESSAGE = 10
 CHARS_BUDGET_FOR_ITEMS = 3600
 SEND_DELAY_SECONDS = 2
 MAX_TEXT_MESSAGES = 15
+CONFIG_SEND_LIMIT = 50
+PROXY_SEND_LIMIT = 50
 SUBSCRIBERS_FILE = "subscribers.json"
 OFFSET_FILE = "scripts/telegram_offset.json"
 TEHRAN_TZ = timezone(timedelta(hours=3, minutes=30))
@@ -328,7 +330,10 @@ def notify(kind, folder, suffix, limit=None):
     logger.info(f"[Notify] Target file found: {file_path}")
     with open(file_path, "r", encoding="utf-8") as f:
         raw_uris = [line.strip() for line in f if line.strip()]
-    
+
+    if limit is None and kind == "Proxy":
+        limit = PROXY_SEND_LIMIT
+
     if limit is not None:
         raw_uris = raw_uris[:limit]
         
@@ -437,9 +442,9 @@ if __name__ == "__main__":
             poll_updates()
         else:
             if target in ("config", "both"):
-                notify("Config", "config", "config", limit=50)
+                notify("Config", "config", "config", limit=CONFIG_SEND_LIMIT)
             if target in ("proxy", "both"):
-                notify("Proxy", "proxy", "proxy")
+                notify("Proxy", "proxy", "proxy", limit=PROXY_SEND_LIMIT)
     except (OSError, ValueError):
         logger.error("Bot stopped: cannot read or save state/output; inspect files before retrying")
         sys.exit(1)

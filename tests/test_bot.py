@@ -233,6 +233,26 @@ class DeliveryTests(unittest.TestCase):
             self.assertIn('@admin | ID: 42', send.call_args_list[-1].args[1])
             self.assertNotIn('@user | ID: 1', send.call_args_list[-1].args[1])
 
+    def test_large_proxy_list_sends_only_top_50_as_text_without_document(self):
+        with tempfile.TemporaryDirectory() as directory:
+            proxies = [f'tg://proxy?server=10.0.0.{i}&port=443&secret=dd{i:032x}' for i in range(1, 201)]
+            Path(directory, '2026-12-29_proxy.txt').write_text('\n'.join(proxies) + '\n', encoding='utf-8')
+            send = Mock(return_value={'ok': True})
+            document = Mock(return_value={'ok': True})
+            with patch.object(bot, 'TELEGRAM_BOT_TOKEN', 'test'), patch.object(bot, 'TELEGRAM_ADMIN_CHAT_ID', '42'), \
+                 patch.object(bot, 'load_subscribers', return_value={'42': 'Admin'}), \
+                 patch.object(bot, 'send_message', send), patch.object(bot, 'send_document', document), patch.object(bot.time, 'sleep'):
+                bot.notify('Proxy', directory, 'proxy')
+            document.assert_not_called()
+            # 50 proxies / 10 per message = 5 broadcast messages + 1 admin report
+            self.assertEqual(send.call_count, 6)
+            broadcast_text = '\n'.join(call.args[1] for call in send.call_args_list[:5])
+            self.assertIn('server=10.0.0.1&amp;', broadcast_text)
+            self.assertIn('server=10.0.0.50&amp;', broadcast_text)
+            self.assertNotIn('server=10.0.0.51&amp;', broadcast_text)
+            self.assertIn('تعداد آیتم: 50', send.call_args_list[-1].args[1])
+
+
 
 class AdminReportTests(unittest.TestCase):
     def test_complete_long_list_goes_only_to_admin_in_bounded_parts(self):
